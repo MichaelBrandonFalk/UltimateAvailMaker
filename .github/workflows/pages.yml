@@ -35,6 +35,14 @@ jobs:
           cp downloads/*.zip public-site/downloads/
           touch public-site/.nojekyll
 
+      - name: Stage verified Sweet Suite manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(node scripts/release-manifest.cjs tag)"
+          gh release download "$tag" --pattern sweet-suite-release.json --dir public-site
+          node scripts/release-manifest.cjs verify public-site
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

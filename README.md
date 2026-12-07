@@ -1,6 +1,6 @@
 # Ultimate Avail Maker
 
-Current public version: `V1_16`.
+Desktop release version is defined in `package.json`.
 
 Public browser version: https://michaelbrandonfalk.github.io/UltimateAvailMaker/
 
@@ -114,9 +114,9 @@ Any YouTube end date later than `2036-01-02` is clamped to the New York end-of-d
 
 The website provides self-contained desktop packages for macOS, Windows, and Linux Mint. Every package bundles the complete interface and spreadsheet engine, opens in its own application window, and does not require a browser, Node.js, or Python.
 
-- macOS: Download `Ultimate Avail Maker V1_16-macOS.zip`, unzip it, and double-click `Ultimate Avail Maker V1.16.app`. The universal app supports Apple silicon and Intel Macs. If macOS blocks the first launch, Control-click the app, choose **Open**, then confirm **Open**.
-- Windows: Download `Ultimate-Avail-Maker-V1_16-Windows-x64.exe` and double-click it. This is a portable 64-bit app and does not require installation. If Microsoft Defender SmartScreen appears, choose **More info**, then **Run anyway**.
-- Linux Mint: Download `Ultimate-Avail-Maker-V1_16-Linux-Mint-amd64.deb` and open it with Software Manager to install the app. The GitHub release also includes a self-contained AppImage; mark it as executable in file Properties before opening it.
+- macOS: Unzip the Mac download and open `Ultimate Avail Maker.app`. The universal app supports Apple silicon and Intel Macs.
+- Windows: Run the x64 Setup EXE for a per-user installation. To run the portable edition, extract the portable ZIP and keep `app-version.json` next to the EXE.
+- Linux Mint: Open the amd64 DEB in Software Manager. The GitHub release also includes an x64 AppImage with `app-version.json` inside the image beside the app executable.
 
 For repository development, open `index.html` directly or run a local static server:
 
@@ -135,16 +135,18 @@ http://localhost:8765/
 Run the versioned build script from this directory:
 
 ```bash
-./build_ultimate_avail_maker_v1_16.sh
+bash build_macos_app.sh
 ```
 
 The script creates:
 
 ```text
-downloads/Ultimate Avail Maker V1_16-macOS.zip
+downloads/Ultimate-Avail-Maker-<version>-macOS.zip
 ```
 
 The ZIP contains one clickable universal macOS app bundle for Apple silicon and Intel Macs. The script refuses to overwrite an existing app build or ZIP. Windows and Linux packages are built on their native GitHub Actions runners from `package.json` and `.github/workflows/desktop-release.yml`.
+
+Commit the macOS ZIP with the version update. Push the release tag printed by `node scripts/release-manifest.cjs tag` and wait for the desktop workflow to attach `sweet-suite-release.json` to the public release. Then push the same release commit to `main` so Pages can deploy the browser edition and the verified manifest. Pages stages the manifest for the version in `package.json`.
 
 ## Browser Version
 

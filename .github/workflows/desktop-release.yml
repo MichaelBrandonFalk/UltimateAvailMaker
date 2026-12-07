@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - v1.16
+      - 'v[0-9]*'
 
 permissions:
   contents: read
@@ -18,7 +18,9 @@ jobs:
           - os: windows-latest
             command: npm run dist:windows
             artifact: windows
-            files: dist/*.exe
+            files: |
+              dist/*-Setup.exe
+              dist/*-Portable.zip
           - os: ubuntu-22.04
             command: npm run dist:linux
             artifact: linux-mint
@@ -41,6 +43,57 @@ jobs:
 
       - name: Build desktop package
         run: ${{ matrix.command }}
+
+      - name: Verify installed Windows metadata and package portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $prefix = "Ultimate-Avail-Maker-${version}-Windows-x64"
+          $setup = Resolve-Path "dist/${prefix}-Setup.exe"
+          $process = Start-Process -FilePath $setup.Path -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object { $_.DisplayName -eq 'Ultimate Avail Maker' })
+          if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $version) {
+            throw 'Unexpected uninstall registry name or version'
+          }
+          $entry = $entries[0]
+          $exe = $entry.DisplayIcon -replace ',0$', ''
+          $pe = [System.IO.File]::ReadAllBytes($exe)
+          if ([BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe, 0x3c) + 4) -ne 0x8664) {
+            throw 'Installed Windows executable is not x64'
+          }
+          $portable = "dist/${prefix}-Portable.exe"
+          foreach ($file in @($exe, $setup, $portable)) {
+            $productVersion = (Get-Item -LiteralPath $file).VersionInfo.ProductVersion
+            if ($productVersion -notin @($version, "${version}.0")) {
+              throw "Unexpected ProductVersion '$productVersion' for $file"
+            }
+          }
+          $metadata = Get-Content -Raw (Join-Path (Split-Path $exe) 'app-version.json') | ConvertFrom-Json
+          if ($metadata.appId -ne 'ultimateavailmaker' -or $metadata.version -ne $version) {
+            throw 'Unexpected installed app-version.json'
+          }
+          Write-Host "Verified registry key $($entry.PSChildName), DisplayName $($entry.DisplayName), DisplayVersion $($entry.DisplayVersion)"
+          Compress-Archive -LiteralPath @($portable, 'build/app-version.json') -DestinationPath "dist/${prefix}-Portable.zip"
+
+      - name: Verify Debian and AppImage metadata
+        if: runner.os == 'Linux'
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          prefix="Ultimate-Avail-Maker-${version}-Linux-Mint"
+          deb="dist/${prefix}-amd64.deb"
+          test "$(dpkg-deb -f "$deb" Package)" = ultimate-avail-maker
+          test "$(dpkg-deb -f "$deb" Version)" = "$version"
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/avail-deb"
+          test -f "$RUNNER_TEMP/avail-deb/usr/share/applications/com.michaelbrandonfalk.ultimateavailmaker.desktop"
+          cmp build/app-version.json "$RUNNER_TEMP/avail-deb/opt/Ultimate Avail Maker/app-version.json"
+          cd dist
+          "./${prefix}-x86_64.AppImage" --appimage-extract >/dev/null
+          readelf -h squashfs-root/ultimate-avail-maker | grep 'Advanced Micro Devices X86-64'
+          cmp ../build/app-version.json squashfs-root/app-version.json
 
       - name: Upload package
         uses: actions/upload-artifact@v4
@@ -66,15 +119,25 @@ jobs:
           merge-multiple: true
 
       - name: Add macOS package
-        run: cp "downloads/Ultimate Avail Maker V1_16-macOS.zip" "release-assets/Ultimate-Avail-Maker-V1_16-macOS.zip"
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          test "$GITHUB_REF_NAME" = "$(node scripts/release-manifest.cjs tag)"
+          file="Ultimate-Avail-Maker-${version}-macOS.zip"
+          unzip -q "downloads/$file" -d "$RUNNER_TEMP/avail-mac"
+          bundle="$RUNNER_TEMP/avail-mac/Ultimate Avail Maker.app/Contents"
+          file "$bundle/MacOS/UltimateAvailMaker" | grep x86_64
+          file "$bundle/MacOS/UltimateAvailMaker" | grep arm64
+          python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); assert p["CFBundleIdentifier"] == "com.michaelbrandonfalk.ultimateavailmaker"; assert p["CFBundleShortVersionString"] == p["CFBundleVersion"] == sys.argv[2]' "$bundle/Info.plist" "$version"
+          cp "downloads/$file" "release-assets/$file"
 
-      - name: Create GitHub release
+      - name: Publish release and verify downloadable assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "${GITHUB_REF_NAME}"
-          release-assets/*
-          --repo "${GITHUB_REPOSITORY}"
-          --verify-tag
-          --title "Ultimate Avail Maker V1.16"
-          --notes "Native desktop release for macOS, Windows, and Linux Mint. Windows is a portable executable. Linux Mint includes both a DEB installer and an AppImage. Every package bundles the Ultimate Avail Maker interface and spreadsheet engine."
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag \
+              --title "Ultimate Avail Maker ${GITHUB_REF_NAME#v}" \
+              --notes "Desktop release for macOS, Windows, and Linux Mint with installed version metadata and Sweet Suite integration."
+          fi
+          node scripts/release-manifest.cjs write release-assets
+          gh release upload "$GITHUB_REF_NAME" release-assets/sweet-suite-release.json

@@ -1,6 +1,6 @@
 {
   "name": "ultimate-avail-maker",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "Create and convert Standard EMA and YouTube avails workbooks.",
   "main": "desktop/main.js",
   "author": {
@@ -12,7 +12,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:windows": "electron-builder --win portable --x64 --publish never",
+    "predist:windows": "node scripts/write-app-version.cjs",
+    "dist:windows": "electron-builder --win nsis portable --x64 --publish never",
+    "predist:linux": "node scripts/write-app-version.cjs",
     "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
   },
   "devDependencies": {
@@ -24,6 +26,9 @@
     "productName": "Ultimate Avail Maker",
     "asar": true,
     "compression": "maximum",
+    "extraFiles": [
+      { "from": "build/app-version.json", "to": "app-version.json" }
+    ],
     "directories": {
       "output": "dist"
     },
@@ -41,8 +46,8 @@
     ],
     "win": {
       "icon": "assets/ultimate-avail-maker-logo.png",
-      "artifactName": "Ultimate-Avail-Maker-V1_16-Windows-${arch}.${ext}",
       "target": [
+        "nsis",
         {
           "target": "portable",
           "arch": [
@@ -51,9 +56,16 @@
         }
       ]
     },
+    "nsis": {
+      "artifactName": "Ultimate-Avail-Maker-${version}-Windows-${arch}-Setup.${ext}",
+      "runAfterFinish": false
+    },
+    "portable": {
+      "artifactName": "Ultimate-Avail-Maker-${version}-Windows-${arch}-Portable.${ext}"
+    },
     "linux": {
       "icon": "assets/ultimate-avail-maker-logo.png",
-      "artifactName": "Ultimate-Avail-Maker-V1_16-Linux-Mint-${arch}.${ext}",
+      "artifactName": "Ultimate-Avail-Maker-${version}-Linux-Mint-${arch}.${ext}",
       "category": "Office",
       "maintainer": "Michael Brandon Falk <MichaelBrandonFalk@users.noreply.github.com>",
       "syncDesktopName": true,

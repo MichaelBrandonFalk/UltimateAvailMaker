@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDisplayName</key>
-  <string>Ultimate Avail Maker __VERSION_LABEL__</string>
+  <string>Ultimate Avail Maker</string>
   <key>CFBundleExecutable</key>
   <string>UltimateAvailMaker</string>
   <key>CFBundleIconFile</key>
