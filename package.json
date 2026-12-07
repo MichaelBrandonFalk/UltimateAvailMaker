@@ -58,6 +58,7 @@
     },
     "nsis": {
       "artifactName": "Ultimate-Avail-Maker-${version}-Windows-${arch}-Setup.${ext}",
+      "uninstallDisplayName": "${productName}",
       "runAfterFinish": false
     },
     "portable": {
