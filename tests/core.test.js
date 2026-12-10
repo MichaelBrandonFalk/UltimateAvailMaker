@@ -414,6 +414,47 @@ function testNativeWhatsOnTvImport() {
   assert.equal(imported.tvSeasons[1].episodes[0].episodeNumber, "25");
 }
 
+function testWhatsOnFourDigitEpisodeFormats() {
+  const header = ["Content type", "VOD ID SKU", "Parent series", "Title", "Season", "Episode #"];
+  const parents = [
+    header,
+    ["Parent series", "SHOW", "", "Example", "", ""],
+    ...[1, 2, 11].map(season => ["Series", "SEASON_" + season, "Example", "Example", season, ""])
+  ];
+  const longEpisodes = [
+    ...parents,
+    ["Episode", "E2", "Example", "Second", 1, "102"],
+    ["Episode", "E12", "Example", "Twelfth", 1, "112"],
+    ["Episode", "E112", "Example", "Long first season", 1, "1112.0"],
+    ["Episode", "E102", "Example", "Long second season", "", 2102]
+  ];
+
+  assert.deepEqual(Core.importWhatsOnMatrix(longEpisodes).fourDigitEpisodes, ["1112", "2102"]);
+  const imported = Core.importWhatsOnMatrix(longEpisodes, { fourDigitEpisodeDigits: 3 });
+  const episodes = imported.tvSeasons.flatMap(season => season.episodes);
+  assert.deepEqual(episodes.map(ep => [ep.seasonNumber, ep.episodeNumber, ep.seasonSku]), [
+    ["1", "2", "SEASON_1"], ["1", "12", "SEASON_1"],
+    ["1", "112", "SEASON_1"], ["2", "102", "SEASON_2"]
+  ]);
+  for (const format of ["standard", "youtube"]) {
+    const sheet = Core.buildTvSheet({
+      ...imported.tv, episodes, startDate: "2026-12-10", endDate: "2028-12-10"
+    }, format);
+    assert.equal(cell(sheet, "EpisodeNumber", 5), "112");
+    assert.equal(cell(sheet, "EpisodeNumber", 6), "102");
+    assert.equal(cell(sheet, "SeasonNumber", 6), "2");
+  }
+
+  const longSeason = Core.importWhatsOnMatrix([
+    ...parents,
+    ["Episode", "S11E12", "Example", "Twelfth", 11, 1112]
+  ], { fourDigitEpisodeDigits: 2 });
+  assert.equal(longSeason.tv.seasonNumber, "11");
+  assert.equal(longSeason.tv.seasonSku, "SEASON_11");
+  assert.equal(longSeason.tv.episodes[0].episodeNumber, "12");
+  assert.throws(() => Core.importWhatsOnMatrix(longEpisodes, { fourDigitEpisodeDigits: 2 }), /1112.*Season column: 1/);
+}
+
 testMovieStandard();
 testMovieYouTube();
 testMovieMultipleRows();
@@ -432,5 +473,6 @@ testMetadataSmartSheetTbdDatesStayBlank();
 testMetadataSmartSheetTvSkuSelection();
 testWhatsOnTvImport();
 testNativeWhatsOnTvImport();
+testWhatsOnFourDigitEpisodeFormats();
 
 console.log("core tests passed");

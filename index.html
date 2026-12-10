@@ -4,19 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Ultimate Avail Maker</title>
-    <link rel="stylesheet" href="styles.css?v=V1_17">
+    <link rel="stylesheet" href="styles.css?v=V1_18">
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Ultimate Avail Maker <span data-version>V1.17</span></p>
+          <p class="eyebrow">Ultimate Avail Maker <span data-version>V1.18</span></p>
           <h1>Avails</h1>
         </div>
         <nav class="download-actions" aria-label="Desktop downloads">
-          <a class="download-link" href="downloads/Ultimate-Avail-Maker-1.17.0-macOS.zip" download>Mac V1.17</a>
-          <a class="download-link" href="https://github.com/MichaelBrandonFalk/UltimateAvailMaker/releases/download/v1.17/Ultimate-Avail-Maker-1.17.0-Windows-x64-Setup.exe">Windows V1.17</a>
-          <a class="download-link" href="https://github.com/MichaelBrandonFalk/UltimateAvailMaker/releases/download/v1.17/Ultimate-Avail-Maker-1.17.0-Linux-Mint-amd64.deb">Linux Mint V1.17</a>
+          <a class="download-link" href="downloads/Ultimate-Avail-Maker-1.18.0-macOS.zip" download>Mac V1.18</a>
+          <a class="download-link" href="https://github.com/MichaelBrandonFalk/UltimateAvailMaker/releases/download/v1.18/Ultimate-Avail-Maker-1.18.0-Windows-x64-Setup.exe">Windows V1.18</a>
+          <a class="download-link" href="https://github.com/MichaelBrandonFalk/UltimateAvailMaker/releases/download/v1.18/Ultimate-Avail-Maker-1.18.0-Linux-Mint-amd64.deb">Linux Mint V1.18</a>
         </nav>
       </header>
 
@@ -262,8 +262,26 @@
       </main>
     </div>
 
-    <script src="libs/xlsx.full.min.js?v=V1_17"></script>
-    <script src="avail_core.js?v=V1_17"></script>
-    <script src="site_logic.js?v=V1_17"></script>
+    <dialog id="whatson-episode-format" aria-labelledby="whatson-format-title" aria-describedby="whatson-format-question">
+      <form method="dialog">
+        <h2 id="whatson-format-title">WhatsOn episode numbers</h2>
+        <p id="whatson-format-question">Do the four-digit numbers in this upload use two-digit seasons or three-digit episodes?</p>
+        <div class="whatson-format-options">
+          <button class="secondary-action" value="2">
+            <strong>Two-digit seasons</strong>
+            <span>1112 = Season 11, Episode 12</span>
+          </button>
+          <button class="secondary-action" value="3">
+            <strong>Three-digit episodes</strong>
+            <span>1112 = Season 1, Episode 112</span>
+          </button>
+        </div>
+        <button class="secondary-action" value="" autofocus>Cancel import</button>
+      </form>
+    </dialog>
+
+    <script src="libs/xlsx.full.min.js?v=V1_18"></script>
+    <script src="avail_core.js?v=V1_18"></script>
+    <script src="site_logic.js?v=V1_18"></script>
   </body>
 </html>

@@ -552,7 +552,8 @@
     const file = event.target.files && event.target.files[0];
     if (!file) return;
     try {
-      const imported = await importWhatsOnFile(file);
+      const { matrix, imported: initialImport } = await importWhatsOnFile(file);
+      let imported = initialImport;
       const target = preferredArea === "tv" && imported.tv
         ? "tv"
         : preferredArea === "movie" && imported.movie
@@ -563,6 +564,15 @@
               ? "movie"
               : "";
       if (!target) throw new Error("No Movie or TV rows found in upload.");
+      if (target === "tv" && imported.fourDigitEpisodes.length) {
+        const fourDigitEpisodeDigits = await chooseWhatsOnEpisodeFormat();
+        if (!fourDigitEpisodeDigits) {
+          event.target.value = "";
+          setStatus(preferredArea, "WhatsOn import canceled.");
+          return;
+        }
+        imported = Core.importWhatsOnMatrix(matrix, { fourDigitEpisodeDigits });
+      }
       if (target !== preferredArea) {
         clearUploadInput(preferredArea, "whatson");
         setStatus(preferredArea, "");
@@ -578,8 +588,20 @@
         applyWhatsOnTv(imported, file.name);
       }
     } catch (err) {
+      event.target.value = "";
       setStatus(preferredArea, err.message || String(err), "error");
     }
+  }
+
+  function chooseWhatsOnEpisodeFormat() {
+    const dialog = $("#whatson-episode-format");
+    return new Promise(function waitForChoice(resolve) {
+      dialog.returnValue = "";
+      dialog.addEventListener("close", function readChoice() {
+        resolve(Number(dialog.returnValue));
+      }, { once: true });
+      dialog.showModal();
+    });
   }
 
   async function handleMetadataImport(event, preferredArea) {
@@ -705,8 +727,9 @@
     for (let i = 0; i < workbook.SheetNames.length; i += 1) {
       const sheetName = workbook.SheetNames[i];
       try {
-        const imported = Core.importWhatsOnMatrix(sheetToMatrix(workbook.Sheets[sheetName]));
-        if (imported.movie || (imported.movies && imported.movies.length) || imported.tv) return imported;
+        const matrix = sheetToMatrix(workbook.Sheets[sheetName]);
+        const imported = Core.importWhatsOnMatrix(matrix);
+        if (imported.movie || imported.tv) return { matrix, imported };
       } catch (err) {
         lastError = err;
       }

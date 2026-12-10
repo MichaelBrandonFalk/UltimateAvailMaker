@@ -7,8 +7,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function buildApi() {
   "use strict";
 
-  const VERSION = "V1_17";
-  const VERSION_LABEL = "V1.17";
+  const VERSION = "V1_18";
+  const VERSION_LABEL = "V1.18";
   const NY_TZ = "America/New_York";
   const YT_END_MAX_YMD = "2036-01-02";
 
@@ -139,6 +139,7 @@
   ];
 
   const METADATA_START_DATE_FIELDS = ["VOD Start Date", "PF Premiere Date"];
+  const WHATSON_EPISODE_FIELDS = ["episodeAirOrder", "episodeNumber", "episode", "Episode #"];
 
   function template(sheetName, groupRow, fieldRow, width) {
     const fields = pad(fieldRow, width, "");
@@ -398,9 +399,10 @@
   function normalizeEpisodes(episodes, fallbackStart, fallbackEnd, fallbackSeasonNumber, fallbackSeasonSku) {
     const out = episodes
       .map(function normalizeEpisode(ep) {
+        const seasonNumber = clean(ep.seasonNumber) || fallbackSeasonNumber;
         return {
-          seasonNumber: clean(ep.seasonNumber) || fallbackSeasonNumber,
-          seasonSku: clean(ep.seasonSku) || fallbackSeasonSku,
+          seasonNumber,
+          seasonSku: clean(ep.seasonSku) || (seasonNumber === fallbackSeasonNumber ? fallbackSeasonSku : ""),
           episodeNumber: clean(ep.episodeNumber),
           episodeName: clean(ep.episodeName),
           episodeSku: clean(ep.episodeSku),
@@ -813,7 +815,10 @@
     ].join("_");
   }
 
-  function importWhatsOnMatrix(matrix) {
+  function importWhatsOnMatrix(matrix, { fourDigitEpisodeDigits } = {}) {
+    if (fourDigitEpisodeDigits !== undefined && fourDigitEpisodeDigits !== 2 && fourDigitEpisodeDigits !== 3) {
+      throw new Error("Choose two or three episode digits for four-digit WhatsOn numbers.");
+    }
     const parsed = parseTable(matrix);
     const movieRows = parsed.rows.filter(function isMovie(row) {
       const type = normalizedCell(row, ["contentType", "type", "assetType"]);
@@ -832,7 +837,8 @@
       return type === "season" || (type === "series" && clean(firstCell(row, ["seasonNumber", "season"])));
     });
 
-    const tvSeasons = episodeRows.length ? tvSeasonsFromWhatsOnRows(episodeRows, seriesRows, seasonRows) : [];
+    const fourDigitEpisodes = episodeRows.map(whatsOnEpisodeCode).filter(isFourDigitEpisodeCode);
+    const tvSeasons = tvSeasonsFromWhatsOnRows(episodeRows, seriesRows, seasonRows, fourDigitEpisodeDigits);
 
     const movies = movieRows.map(movieFromWhatsOnRow);
 
@@ -842,6 +848,7 @@
       movies,
       tv: tvSeasons[0] || null,
       tvSeasons,
+      fourDigitEpisodes,
       counts: {
         rows: parsed.rows.length,
         movies: movieRows.length,
@@ -1173,11 +1180,11 @@
     };
   }
 
-  function tvSeasonsFromWhatsOnRows(episodeRows, seriesRows, seasonRows) {
+  function tvSeasonsFromWhatsOnRows(episodeRows, seriesRows, seasonRows, fourDigitEpisodeDigits) {
     const groups = [];
     episodeRows.forEach(function addToGroup(row) {
       const rowSeriesName = firstCell(row, ["titleSeries", "seriesTitle", "parentSeries"]);
-      const rowSeasonNumber = numberCell(row, ["seasonNumber", "season"]);
+      const rowSeasonNumber = whatsOnEpisodeSeason(row, fourDigitEpisodeDigits);
       let group = groups.find(function findGroup(candidate) {
         return candidate.seriesName === rowSeriesName && candidate.seasonNumber === rowSeasonNumber;
       });
@@ -1189,7 +1196,7 @@
     });
 
     return groups.sort(compareSeasonGroups).map(function buildSeason(group) {
-      return tvSeasonFromWhatsOnRows(group.rows, seriesRows, seasonRows);
+      return tvSeasonFromWhatsOnRows(group.rows, seriesRows, seasonRows, group.seasonNumber, fourDigitEpisodeDigits);
     }).filter(Boolean);
   }
 
@@ -1202,22 +1209,18 @@
     return clean(a.seasonNumber).localeCompare(clean(b.seasonNumber), undefined, { numeric: true });
   }
 
-  function tvFromWhatsOnRows(episodeRows, seriesRows, seasonRows) {
-    return tvSeasonsFromWhatsOnRows(episodeRows, seriesRows, seasonRows)[0] || null;
-  }
-
-  function tvSeasonFromWhatsOnRows(episodeRows, seriesRows, seasonRows) {
+  function tvSeasonFromWhatsOnRows(episodeRows, seriesRows, seasonRows, firstSeasonNumber, fourDigitEpisodeDigits) {
     const firstEpisode = episodeRows[0] || {};
     const firstSeriesName = firstCell(firstEpisode, ["titleSeries", "seriesTitle", "parentSeries"]);
-    const firstSeasonNumber = numberCell(firstEpisode, ["seasonNumber", "season"]);
     const seriesRow = matchingRow(seriesRows, ["titleSeries", "seriesTitle", "parentSeries", "titleVod", "title"], firstSeriesName) || seriesRows[0] || {};
-    const seasonRow = matchingSeasonRow(seasonRows, firstSeriesName, firstSeasonNumber) || seasonRows[0] || {};
+    const seasonRow = matchingSeasonRow(seasonRows, firstSeriesName, firstSeasonNumber)
+      || (!firstSeasonNumber && seasonRows[0]) || {};
     const seriesName = firstNonBlank([
       firstCell(firstEpisode, ["titleSeries", "seriesTitle", "parentSeries"]),
       firstCell(seriesRow, ["titleSeries", "seriesTitle", "parentSeries", "titleVod", "title"])
     ]);
     const seasonNumber = firstNonBlank([
-      numberCell(firstEpisode, ["seasonNumber", "season"]),
+      firstSeasonNumber,
       numberCell(seasonRow, ["seasonNumber", "season"])
     ]);
     const seriesSku = firstNonBlank([
@@ -1235,7 +1238,7 @@
       return {
         seasonNumber,
         seasonSku,
-        episodeNumber: episodeNumberFromWhatsOnRow(row, seasonNumber),
+        episodeNumber: episodeNumberFromWhatsOnRow(row, seasonNumber, fourDigitEpisodeDigits),
         episodeName: firstCell(row, ["titleEpisode", "episodeTitle", "titleVod", "title"]),
         episodeSku: episodeSkuFromRow(row, seriesSku, seasonSku),
         gracenoteEpisodeId: /^EP/i.test(clean(idTms)) ? idTms : ""
@@ -1262,8 +1265,31 @@
     ]);
   }
 
-  function episodeNumberFromWhatsOnRow(row, seasonNumber) {
-    const raw = numberCell(row, ["episodeAirOrder", "episodeNumber", "episode", "Episode #"]);
+  function whatsOnEpisodeCode(row) {
+    return numberCell(row, WHATSON_EPISODE_FIELDS);
+  }
+
+  function isFourDigitEpisodeCode(code) {
+    return /^\d{4}$/.test(code);
+  }
+
+  function whatsOnEpisodeSeason(row, episodeDigits) {
+    const season = numberCell(row, ["seasonNumber", "season"]);
+    const code = whatsOnEpisodeCode(row);
+    if (!episodeDigits || !isFourDigitEpisodeCode(code)) return season;
+
+    const decodedSeason = Number(code.slice(0, -episodeDigits));
+    const episode = Number(code.slice(-episodeDigits));
+    if (decodedSeason < 1 || episode < 1 || (season && Number(season) !== decodedSeason)) {
+      const seasonDetail = season ? " (Season column: " + season + ")" : "";
+      throw new Error("The selected format does not match WhatsOn episode " + code + seasonDetail + ". Check the Season column or choose the other format.");
+    }
+    return season || String(decodedSeason);
+  }
+
+  function episodeNumberFromWhatsOnRow(row, seasonNumber, fourDigitEpisodeDigits) {
+    const raw = whatsOnEpisodeCode(row);
+    if (isFourDigitEpisodeCode(raw) && fourDigitEpisodeDigits) return String(Number(raw.slice(-fourDigitEpisodeDigits)));
     const rawNumber = Number(raw);
     const season = Number(seasonNumber);
     if (Number.isInteger(rawNumber) && Number.isInteger(season) && season > 0) {

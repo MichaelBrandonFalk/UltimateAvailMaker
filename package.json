@@ -1,6 +1,6 @@
 {
   "name": "ultimate-avail-maker",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Create and convert Standard EMA and YouTube avails workbooks.",
   "main": "desktop/main.js",
   "author": {

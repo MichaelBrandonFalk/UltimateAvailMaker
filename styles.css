@@ -330,6 +330,46 @@ textarea:focus {
   opacity: 0.45;
 }
 
+#whatson-episode-format {
+  width: min(29rem, calc(100% - 2rem));
+  padding: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+#whatson-episode-format::backdrop {
+  background: rgba(25, 31, 31, 0.45);
+}
+
+#whatson-episode-format h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.whatson-format-options {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.whatson-format-options button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+}
+
+.whatson-format-options button:hover {
+  background: var(--surface-2);
+}
+
+.whatson-format-options span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .status-line {
   min-height: 22px;
   margin: 10px 0 0;
