@@ -7,8 +7,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function buildApi() {
   "use strict";
 
-  const VERSION = "V1_18";
-  const VERSION_LABEL = "V1.18";
+  const VERSION = "V1_19";
+  const VERSION_LABEL = "V1.19";
   const NY_TZ = "America/New_York";
   const YT_END_MAX_YMD = "2036-01-02";
 
@@ -95,25 +95,25 @@
 
   const YOUTUBE_MOVIE_FIELDS = pad([
     "ALID", "DisplayName", "Territory", "WorkType", "EntryType", "TitleInternalAlias",
-    "RetailerID1", "LicenseRightsDescription", "Start", "End", "PackageAssetId"
+    "RetailerID1", "LicenseRightsDescription", "Start", "End", "CaptionIncluded", "PackageAssetId"
   ], 92, "");
 
   const YOUTUBE_MOVIE_GROUPS = pad([
     "Avail", "Avail", "AvailTrans", "AvailAsset", "Disposition", "AvailMetadata",
-    "AvailMetadata", "AvailTrans", "AvailTrans", "AvailTrans", "CableLabsMetadata"
+    "AvailMetadata", "AvailTrans", "AvailTrans", "AvailTrans", "AvailTrans", "CableLabsMetadata"
   ], 92, "");
 
   const YOUTUBE_TV_FIELDS = pad([
     "ALID", "DisplayName", "Territory", "WorkType", "EntryType", "SeriesTitleInternalAlias",
     "SeasonNumber", "EpisodeNumber", "EpisodeTitleInternalAlias", "SeriesID",
     "RetailerEpisodeID1", "RetailerSeriesID", "LicenseRightsDescription", "Start", "End",
-    "PackageAssetId"
+    "CaptionIncluded", "PackageAssetId"
   ], 92, "");
 
   const YOUTUBE_TV_GROUPS = pad([
     "Avail", "Avail", "AvailTrans", "AvailAsset", "Disposition", "AvailMetadata",
     "AvailMetadata", "AvailMetadata", "AvailMetadata", "AvailMetadata", "AvailMetadata",
-    "AvailMetadata", "AvailTrans", "AvailTrans", "AvailTrans", "CableLabsMetadata"
+    "AvailMetadata", "AvailTrans", "AvailTrans", "AvailTrans", "AvailTrans", "CableLabsMetadata"
   ], 92, "");
 
   const TEMPLATES = {
@@ -288,6 +288,7 @@
       LicenseRightsDescription: "Library",
       Start: amazonDateToIsoStart(start),
       End: clampYoutubeEnd(amazonDateToIsoEnd(end)),
+      CaptionIncluded: "Yes",
       PackageAssetId: ""
     };
   }
@@ -343,6 +344,7 @@
       LicenseRightsDescription: "Library",
       Start: amazonDateToIsoStart(episode.startDate),
       End: clampYoutubeEnd(amazonDateToIsoEnd(episode.endDate)),
+      CaptionIncluded: "Yes",
       PackageAssetId: ""
     };
   }
@@ -715,6 +717,7 @@
 
     if (target === "standard") applyStandardDefaults(outRow, outFieldIndex);
     if (target === "youtube") {
+      setIfBlank(outRow, outFieldIndex, "CaptionIncluded", "Yes");
       if (outFieldIndex.End !== undefined) outRow[outFieldIndex.End] = clampYoutubeEnd(outRow[outFieldIndex.End]);
       if (outFieldIndex.ALID !== undefined && !clean(outRow[outFieldIndex.ALID])) {
         const fallbackId = firstInput(row, inFieldIndex, ["ALID", "EpisodeAltID", "AltID", "ContentID"]);

@@ -44,6 +44,8 @@ function testMovieYouTube() {
   assert.equal(cell(sheet, "DisplayName"), "pureflix.com");
   assert.equal(cell(sheet, "ALID"), "M_999");
   assert.equal(cell(sheet, "RetailerID1"), "GN999");
+  assert.equal(cell(sheet, "CaptionIncluded"), "Yes");
+  assert.equal(sheet.rows[0][indexFor(sheet, "CaptionIncluded")], "AvailTrans");
   assert.equal(cell(sheet, "Start"), "2026-10-01T04:00:00Z");
   assert.equal(cell(sheet, "End"), "2036-01-03T04:59:59Z");
 }
@@ -120,6 +122,11 @@ function testTvStandardAndYouTube() {
   assert.equal(youtube.sheetName, "TV");
   assert.equal(cell(youtube, "SeriesID"), "S_2439734339505_540224550485");
   assert.equal(cell(youtube, "ALID"), "EP_1");
+  assert.equal(indexFor(youtube, "CaptionIncluded"), 15);
+  assert.equal(youtube.rows[1][16], "PackageAssetId");
+  assert.equal(youtube.rows[0][15], "AvailTrans");
+  assert.equal(cell(youtube, "CaptionIncluded"), "Yes");
+  assert.equal(cell(youtube, "CaptionIncluded", 4), "Yes");
   assert.equal(cell(youtube, "End"), "2036-01-03T04:59:59Z");
 }
 
@@ -220,7 +227,12 @@ function testStandardToYouTubeConversion() {
     gracenoteId: "GN_CONVERT"
   }, "standard");
 
+  const captionColumn = indexFor(standard, "CaptionIncluded");
+  standard.rows[3][captionColumn] = "";
   const converted = Core.convertMatrix(standard.rows, "youtube");
+  assert.equal(cell(converted, "CaptionIncluded"), "Yes");
+  standard.rows[3][captionColumn] = "No";
+  assert.equal(cell(Core.convertMatrix(standard.rows, "youtube"), "CaptionIncluded"), "No");
   assert.equal(converted.source, "standard");
   assert.equal(converted.target, "youtube");
   assert.equal(converted.workType, "Movie");
