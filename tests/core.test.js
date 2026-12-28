@@ -339,7 +339,8 @@ function testMetadataSmartSheetImport() {
   assert.equal(imported.tv.episodes[0].episodeNumber, "1");
   assert.equal(imported.tv.episodes[0].startDate, "2026-08-15");
   assert.equal(imported.tv.episodes[0].episodeSku, "");
-  assert.equal(imported.tv.episodes[1].startDate, "2026-08-20");
+  assert.equal(imported.tv.episodes[1].startDate, "");
+  assert.equal(imported.tv.episodes[1].startDateNeedsInput, true);
   assert.equal(imported.tv.episodes[1].episodeSku, "EP_UUID_2");
   assert.equal(imported.counts.podcasts, 1);
 }
@@ -353,6 +354,31 @@ function testMetadataSmartSheetTbdDatesStayBlank() {
   assert.equal(imported.movie.title, "Undated Movie");
   assert.equal(imported.movie.startDate, "");
   assert.equal(imported.movie.endDate, "");
+}
+
+function testMetadataInvalidDatesDoNotInherit() {
+  const imported = Core.importMetadataSmartSheetMatrix([
+    [],
+    ["Type", "Title", "Series", "Season", "Episode", "VOD Start Date", "PF Premiere Date", "Term End Date", "New SKU"],
+    ["Movie", "Movie with TBD", "", "", "", "TBD", "2026-11-18", "2028-11-18", "M"],
+    ["Series", "Show", "Show", "", "", "2026-11-18", "", "2028-11-18", "S"],
+    ["Season", "Season 1", "Show", 1, "", "", "", "", "S1"],
+    ["Episode", "Unconfirmed", "Show", 1, 1, "TBD 11/18", "2026-11-18", "TBD", "E1"],
+    ["Episode", "Partial", "Show", 1, 2, "11/18", "2026-11-18", "", "E2"],
+    ["Episode", "Impossible", "Show", 1, 3, "2026-02-30", "", "", "E3"],
+    ["Episode", "Confirmed", "Show", 1, 4, "11/18/26", "", "", "E4"]
+  ]);
+  assert.equal(imported.movie.startDate, "");
+  assert.equal(imported.movie.metadataRow, 3);
+  assert.throws(() => Core.buildMovieSheet({ ...imported.movie, startDate: "2026-11-18", movies: imported.movies }, "standard"), /Start date must be a valid date/);
+  const { tv } = imported;
+  assert.deepEqual(tv.episodes.map(ep => ep.startDate), ["", "", "", "2026-11-18"]);
+  assert.deepEqual(tv.episodes.filter(ep => ep.startDateNeedsInput).map(ep => ep.metadataRow), [6, 7, 8]);
+  assert.throws(() => Core.buildTvSheet(tv, "standard"), /Episode row 1 needs a start date/);
+  const confirmed = { ...tv.episodes[0], startDate: "2026-12-01" };
+  assert.throws(() => Core.buildTvSheet({ ...tv, episodes: [confirmed] }, "youtube"), /Episode row 1 needs an end date/);
+  const sheet = Core.buildTvSheet({ ...tv, episodes: [{ ...confirmed, endDate: "2028-12-01" }] }, "standard");
+  assert.equal(cell(sheet, "Start"), "2026-12-01");
 }
 
 function testMetadataSmartSheetTvSkuSelection() {
@@ -482,6 +508,7 @@ testNativeWhatsOnProgramImport();
 testNativeWhatsOnMultipleMovieImport();
 testMetadataSmartSheetImport();
 testMetadataSmartSheetTbdDatesStayBlank();
+testMetadataInvalidDatesDoNotInherit();
 testMetadataSmartSheetTvSkuSelection();
 testWhatsOnTvImport();
 testNativeWhatsOnTvImport();

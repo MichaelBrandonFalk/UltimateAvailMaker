@@ -7,8 +7,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function buildApi() {
   "use strict";
 
-  const VERSION = "V1_19";
-  const VERSION_LABEL = "V1.19";
+  const VERSION = "V1_20";
+  const VERSION_LABEL = "V1.20";
   const NY_TZ = "America/New_York";
   const YT_END_MAX_YMD = "2036-01-02";
 
@@ -138,7 +138,6 @@
     "vodstartdate", "termenddate", "newsku", "seasonnum", "episodenum"
   ];
 
-  const METADATA_START_DATE_FIELDS = ["VOD Start Date", "PF Premiere Date"];
   const WHATSON_EPISODE_FIELDS = ["episodeAirOrder", "episodeNumber", "episode", "Episode #"];
 
   function template(sheetName, groupRow, fieldRow, width) {
@@ -367,8 +366,8 @@
           title: clean(movie.title),
           sku: clean(movie.sku),
           gracenoteId: clean(movie.gracenoteId) || fallbackGracenoteId,
-          startDate: optionalYmd(movie.startDate, rowName + " start date") || fallbackStart,
-          endDate: optionalYmd(movie.endDate, rowName + " end date") || fallbackEnd
+          startDate: optionalYmd(movie.startDate, rowName + " start date") || (movie.startDateNeedsInput ? "" : fallbackStart),
+          endDate: optionalYmd(movie.endDate, rowName + " end date") || (movie.endDateNeedsInput ? "" : fallbackEnd)
         };
       })
       .filter(movieHasData);
@@ -409,8 +408,8 @@
           episodeName: clean(ep.episodeName),
           episodeSku: clean(ep.episodeSku),
           gracenoteEpisodeId: clean(ep.gracenoteEpisodeId),
-          startDate: coerceToYmd(ep.startDate) || fallbackStart,
-          endDate: coerceToYmd(ep.endDate) || fallbackEnd
+          startDate: coerceToYmd(ep.startDate) || (ep.startDateNeedsInput ? "" : fallbackStart),
+          endDate: coerceToYmd(ep.endDate) || (ep.endDateNeedsInput ? "" : fallbackEnd)
         };
       })
       .filter(function keepEpisode(ep) {
@@ -445,12 +444,14 @@
     return ymd;
   }
 
-  function coerceToYmd(value) {
+  function coerceToYmd(value, strict = false) {
     if (value instanceof Date && !Number.isNaN(value.getTime())) return formatYmdInTimeZone(value, NY_TZ);
     const s = clean(value);
     if (!s) return "";
     if (/\btbd\b/i.test(s)) return "";
-    const ymdMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    const ymdMatch = s.match(strict
+      ? /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/
+      : /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (ymdMatch) return ymdFromParts(ymdMatch[1], ymdMatch[2], ymdMatch[3]);
     const mdyMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
     if (mdyMatch) return ymdFromParts(mdyMatch[3], mdyMatch[1], mdyMatch[2]);
@@ -458,9 +459,10 @@
     if (shortMdyMatch) return ymdFromParts(2000 + Number(shortMdyMatch[3]), shortMdyMatch[1], shortMdyMatch[2]);
     const writtenMatch = s.match(/^([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?[,]?\s+(\d{4})$/i);
     if (writtenMatch) {
-      const month = monthNumber(writtenMatch[1]);
+      const month = monthNumber(writtenMatch[1], strict);
       if (month) return ymdFromParts(writtenMatch[3], month, writtenMatch[2]);
     }
+    if (strict) return "";
     const parsed = new Date(s);
     if (!Number.isNaN(parsed.getTime())) return formatYmdInTimeZone(parsed, NY_TZ);
     return "";
@@ -476,7 +478,8 @@
     return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   }
 
-  function monthNumber(value) {
+  function monthNumber(value, strict) {
+    if (strict && !/^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|jun(e)?|jul(y)?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i.test(value)) return 0;
     const key = clean(value).toLowerCase().slice(0, 3);
     const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     const index = months.indexOf(key);
@@ -919,7 +922,7 @@
     for (let r = bestIndex + 1; r < values.length; r += 1) {
       const row = values[r] || [];
       if (isRowBlank(row)) continue;
-      const obj = {};
+      const obj = { sheetRow: r + 1 };
       for (let c = 0; c < header.length; c += 1) {
         if (!header[c]) continue;
         if (obj[header[c]] === undefined || !clean(obj[header[c]])) obj[header[c]] = valueAt(row, c);
@@ -1018,8 +1021,7 @@
     return {
       title: firstCell(row, ["title"]),
       sku: metadataSku(row),
-      startDate: metadataDate(row, METADATA_START_DATE_FIELDS),
-      endDate: metadataDate(row, ["Term End Date"]),
+      ...metadataDateFields(row),
       gracenoteId: ""
     };
   }
@@ -1069,8 +1071,9 @@
     ]);
     const seriesRow = matchingMetadataSeriesRow(seriesRows, seriesName) || {};
     const seasonRow = matchingMetadataSeasonRow(seasonRows, seriesName, seasonNumber) || (isMetadataSeasonRow(firstRow) ? firstRow : {});
-    const startDate = firstMetadataDate([seriesRow, seasonRow, firstEpisode, firstRow], METADATA_START_DATE_FIELDS);
-    const endDate = firstMetadataDate([seriesRow, seasonRow, firstEpisode, firstRow], ["Term End Date"]);
+    const dateFields = [seriesRow, seasonRow, firstEpisode, firstRow].map(row => metadataDateFields(row));
+    const startDate = firstNonBlank(dateFields.map(fields => fields.startDate));
+    const endDate = firstNonBlank(dateFields.map(fields => fields.endDate));
     const seriesSku = metadataSku(seriesRow);
     const seasonSku = metadataSku(seasonRow);
     const episodes = groupRows.filter(isMetadataEpisodeRow).map(function mapMetadataEpisode(row) {
@@ -1081,8 +1084,7 @@
         episodeName: firstCell(row, ["title"]),
         episodeSku: metadataSku(row),
         gracenoteEpisodeId: "",
-        startDate: metadataDate(row, METADATA_START_DATE_FIELDS) || startDate,
-        endDate: metadataDate(row, ["Term End Date"]) || endDate
+        ...metadataDateFields(row, startDate, endDate)
       };
     }).filter(function keepMetadataEpisode(ep) {
       return ep.episodeNumber || ep.episodeName || ep.episodeSku || ep.startDate || ep.endDate;
@@ -1147,16 +1149,21 @@
     return series && season && episode ? [series, season, episode].join("|") : "";
   }
 
-  function firstMetadataDate(rows, names) {
-    for (let i = 0; i < rows.length; i += 1) {
-      const value = metadataDate(rows[i], names);
-      if (value) return value;
-    }
-    return "";
-  }
-
-  function metadataDate(row, names) {
-    return coerceToYmd(firstCell(row || {}, names));
+  function metadataDateFields(row, fallbackStart = "", fallbackEnd = "") {
+    const hasVodStart = row.vodstartdate !== undefined;
+    const rawStart = hasVodStart ? row.vodstartdate : row.pfpremieredate;
+    const rawEnd = row.termenddate;
+    const start = coerceToYmd(rawStart, true);
+    const end = coerceToYmd(rawEnd, true);
+    const startDateNeedsInput = !start && (hasVodStart || !!clean(rawStart));
+    const endDateNeedsInput = !end && !!clean(rawEnd);
+    return {
+      metadataRow: row.sheetRow,
+      startDateNeedsInput,
+      endDateNeedsInput,
+      startDate: start || (startDateNeedsInput ? "" : fallbackStart),
+      endDate: end || (endDateNeedsInput ? "" : fallbackEnd)
+    };
   }
 
   function metadataSku(row) {

@@ -386,6 +386,10 @@ textarea:focus {
   color: var(--danger);
 }
 
+.status-line.warning {
+  color: #92400e;
+}
+
 .preview-surface,
 .episode-surface {
   border: 1px solid var(--line);

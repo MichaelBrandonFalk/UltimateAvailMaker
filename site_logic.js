@@ -428,7 +428,7 @@
   }
 
   function movieRowObject(row) {
-    const out = {};
+    const out = readMetadataDateFlags(row);
     $$("[data-movie-field]", row).forEach(function collect(input) {
       const raw = input.value.trim();
       out[input.dataset.movieField] = isDateInput(input) ? (Core.coerceToYmd(raw) || raw) : raw;
@@ -438,6 +438,7 @@
 
   function setMovieRowValues(row, values, options) {
     const opts = options || {};
+    setMetadataDateFlags(row, values);
     Object.entries(values || {}).forEach(function setValue(entry) {
       const input = $('[data-movie-field="' + entry[0] + '"]', row);
       if (!input || entry[1] === undefined || entry[1] === null) return;
@@ -472,10 +473,7 @@
       seasonSku: $("#season-sku") ? $("#season-sku").value : ""
     }, values || {});
 
-    Object.entries(defaults).forEach(function setValue(entry) {
-      const input = $('[data-episode-field="' + entry[0] + '"]', row);
-      if (input) input.value = isDateInput(input) ? (Core.coerceToYmd(entry[1]) || entry[1]) : entry[1];
-    });
+    setEpisodeRowValues(row, defaults);
 
     $(".icon-action", row).addEventListener("click", function removeRow() {
       row.remove();
@@ -504,7 +502,7 @@
 
   function readEpisodeRows() {
     return $$("tr", $("#episode-body")).map(function mapRow(row) {
-      const out = {};
+      const out = readMetadataDateFlags(row);
       $$("[data-episode-field]", row).forEach(function collect(input) {
         const raw = input.value.trim();
         out[input.dataset.episodeField] = isDateInput(input) ? (Core.coerceToYmd(raw) || raw) : raw;
@@ -632,18 +630,41 @@
           : result.createdRows > 1
             ? "Loaded Metadata Smart Sheet " + file.name + ": " + result.createdRows + " movie row(s)."
             : "Loaded Metadata Smart Sheet " + file.name + ": movie dates and blank fields populated.";
-        setStatus("movie", message, "ok");
+        setMetadataStatus("movie", message, result.rows);
       } else {
         setActiveTab("tv");
         const result = applyMetadataTv(imported.tv, imported.tvSeasons || [], { allowCreateRows: !hasTvRows });
         const message = hasTvRows
           ? "Loaded Metadata Smart Sheet " + file.name + ": " + result.matchedRows + " existing episode row(s) matched; no new rows created."
           : "Loaded Metadata Smart Sheet " + file.name + ": " + (imported.tvSeasons || []).length + " season group(s), " + result.createdRows + " episode row(s).";
-        setStatus("tv", message, "ok");
+        setMetadataStatus("tv", message, result.rows);
       }
     } catch (err) {
       setStatus(statusArea, err.message || String(err), "error");
     }
+  }
+
+  function setMetadataStatus(area, message, rows) {
+    const start = rows.filter(row => row.startDateNeedsInput).map(row => row.metadataRow);
+    const end = rows.filter(row => row.endDateNeedsInput).map(row => row.metadataRow);
+    const warnings = [];
+    if (start.length) warnings.push("Missing or invalid VOD Start Date in Metadata rows " + start.join(", ") + ".");
+    if (end.length) warnings.push("Invalid Term End Date in Metadata rows " + end.join(", ") + ".");
+    if (warnings.length) warnings.push("Review the dates and enter confirmed dates before exporting.");
+    setStatus(area, [message, ...warnings].join(" "), warnings.length ? "warning" : "ok");
+  }
+
+  function setMetadataDateFlags(row, values) {
+    if (!values || !values.metadataRow) return;
+    row.dataset.startDateNeedsInput = values.startDateNeedsInput ? "true" : "";
+    row.dataset.endDateNeedsInput = values.endDateNeedsInput ? "true" : "";
+  }
+
+  function readMetadataDateFlags(row) {
+    const out = {};
+    if (row.dataset.startDateNeedsInput) out.startDateNeedsInput = true;
+    if (row.dataset.endDateNeedsInput) out.endDateNeedsInput = true;
+    return out;
   }
 
   function metadataTarget(imported, preferredArea, hasTvContext, hasMovieContext) {
@@ -739,12 +760,12 @@
 
   async function importMetadataFile(file, options) {
     const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: "array", cellDates: false });
+    const workbook = XLSX.read(buffer, { type: "array", cellDates: false, raw: true });
     let lastError = null;
     for (let i = 0; i < workbook.SheetNames.length; i += 1) {
       const sheetName = workbook.SheetNames[i];
       try {
-        const imported = Core.importMetadataSmartSheetMatrix(sheetToMatrix(workbook.Sheets[sheetName]), options || {});
+        const imported = Core.importMetadataSmartSheetMatrix(sheetToMatrix(workbook.Sheets[sheetName], 0), options || {});
         if (imported.movie || (imported.movies && imported.movies.length) || imported.tv) return imported;
       } catch (err) {
         lastError = err;
@@ -760,25 +781,26 @@
       ? (movies && movies.length ? movies : movie ? [movie] : [])
       : (movie ? [movie] : movies || []);
     const movieRows = sourceMovies.filter(movieObjectHasData);
-    if (!movieRows.length) return { createdRows: 0, matchedRows: 0 };
+    if (!movieRows.length) return { createdRows: 0, matchedRows: 0, rows: [] };
 
     if (hasExistingRows) {
-      return { createdRows: 0, matchedRows: mergeMetadataMovies(movieRows) };
+      const rows = mergeMetadataMovies(movieRows);
+      return { createdRows: 0, matchedRows: rows.length, rows };
     }
 
     if (movieRows.length > 1 && allowCreateRows) {
       fillForm($("#movie-form"), movieRows[0], { fillOnlyBlank: true });
       setMovieRows(movieRows, true);
-      return { createdRows: movieRows.length, matchedRows: 0 };
+      return { createdRows: movieRows.length, matchedRows: 0, rows: movieRows };
     }
 
     fillForm($("#movie-form"), movieRows[0], { fillOnlyBlank: true });
-    return { createdRows: 0, matchedRows: 0 };
+    return { createdRows: 0, matchedRows: 0, rows: [movieRows[0]] };
   }
 
   function mergeMetadataMovies(movies) {
     const used = new Set();
-    let matchedRows = 0;
+    const matchedRows = [];
     $$("tr", $("#movie-body")).forEach(function mergeRow(row) {
       const current = movieRowObject(row);
       const matchIndex = movies.findIndex(function findMatch(movie, index) {
@@ -786,7 +808,7 @@
       });
       if (matchIndex < 0) return;
       used.add(matchIndex);
-      matchedRows += 1;
+      matchedRows.push(movies[matchIndex]);
       setMovieRowValues(row, movies[matchIndex], { fillOnlyBlank: true });
     });
     return matchedRows;
@@ -811,27 +833,28 @@
         return Object.assign({}, episode, {
           seasonNumber: episode.seasonNumber || season.seasonNumber,
           seasonSku: episode.seasonSku || season.seasonSku,
-          startDate: episode.startDate || season.startDate,
-          endDate: episode.endDate || season.endDate
+          startDate: episode.startDate,
+          endDate: episode.endDate
         });
       });
     });
 
-    if (!episodes.length) return { createdRows: 0, matchedRows: 0 };
+    if (!episodes.length) return { createdRows: 0, matchedRows: 0, rows: [] };
     if (episodeRowsAreBlank()) {
-      if (!allowCreateRows) return { createdRows: 0, matchedRows: 0 };
+      if (!allowCreateRows) return { createdRows: 0, matchedRows: 0, rows: [] };
       $("#episode-body").replaceChildren();
       episodes.forEach(function addImportedEpisode(episode) {
         addEpisodeRow(episode);
       });
-      return { createdRows: episodes.length, matchedRows: 0 };
+      return { createdRows: episodes.length, matchedRows: 0, rows: episodes };
     }
-    return { createdRows: 0, matchedRows: mergeMetadataEpisodes(episodes) };
+    const rows = mergeMetadataEpisodes(episodes);
+    return { createdRows: 0, matchedRows: rows.length, rows };
   }
 
   function mergeMetadataEpisodes(episodes) {
     const used = new Set();
-    let matchedRows = 0;
+    const matchedRows = [];
     $$("tr", $("#episode-body")).forEach(function mergeRow(row) {
       const current = episodeRowObject(row);
       const matchIndex = episodes.findIndex(function findMatch(episode, index) {
@@ -839,7 +862,7 @@
       });
       if (matchIndex < 0) return;
       used.add(matchIndex);
-      matchedRows += 1;
+      matchedRows.push(episodes[matchIndex]);
       setEpisodeRowValues(row, episodes[matchIndex], { fillOnlyBlank: true });
     });
     return matchedRows;
@@ -875,6 +898,7 @@
 
   function setEpisodeRowValues(row, values, options) {
     const opts = options || {};
+    setMetadataDateFlags(row, values);
     const overwriteFields = opts.overwriteFields || [];
     Object.entries(values || {}).forEach(function setValue(entry) {
       const input = $('[data-episode-field="' + entry[0] + '"]', row);
@@ -926,8 +950,9 @@
     return parseTextMatrix(pasted);
   }
 
-  function sheetToMatrix(sheet) {
+  function sheetToMatrix(sheet, range) {
     return XLSX.utils.sheet_to_json(sheet, {
+      range,
       header: 1,
       raw: false,
       blankrows: true,
@@ -1097,5 +1122,6 @@
     el.textContent = message || "";
     el.classList.toggle("error", kind === "error");
     el.classList.toggle("ok", kind === "ok");
+    el.classList.toggle("warning", kind === "warning");
   }
 })();

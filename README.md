@@ -90,8 +90,8 @@ For a four-season WhatsOn upload such as `Carpooling with Jesus Season 1 through
 
 WhatsOn remains the primary import source when both files are loaded. Metadata Smart Sheet imports fill blank fields, including blank Start Date and End Date fields, from these columns:
 
-- `VOD Start Date`: Start Date when populated
-- `PF Premiere Date`: Start Date fallback when `VOD Start Date` is blank
+- `VOD Start Date`: Start Date. A blank, TBD, or invalid date prompts a warning with the source row number and requires a confirmed date before export.
+- `PF Premiere Date`: Start Date source for older sheets without a `VOD Start Date` column
 - `Term End Date`: End Date
 - `Title`: Movie title, TV series title, or episode title depending on row type
 - `Type`: `Movie` uses the Movie tab. `Series`, `TVSHOW`, `Season`, `Episode`, and `Podcast` use the TV tab. `Podcast` is treated as a series-level row.
